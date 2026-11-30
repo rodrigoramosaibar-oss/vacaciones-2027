@@ -28,7 +28,9 @@ async function rpc(f,b){
   if(!r.ok)throw new Error('http '+r.status);return r.json();
 }
 const ERR={AUTH:'Código incorrecto. Inténtalo de nuevo.',LOCK:'Demasiados intentos. Espera 15 minutos o pide a tu responsable que reinicie tu código.',PIN:'Primero tienes que cambiar tu código.',BADPIN:'El código nuevo debe tener 4 números y ser distinto del anterior.',POOL:'Te has pasado de días. Quita alguno.',BLOCK:'Esas fechas no están disponibles.',RANGE:'Fecha fuera de 2027.',LOCKED:'No puedes quitar algo ya aprobado. Habla con tu responsable.',ROLE:'No tienes permiso.',BAD:'Datos no válidos.',DUP:'Fechas repetidas.'};
-const blocks=()=>S.cfg.block||[];
+const blocks=()=>(S.cfg.block||[]).filter(b=>!b.soft);
+const softOf=(w,n=7)=>{for(const b of (S.cfg.block||[]))if(b.soft&&w<=b.to&&add(w,n-1)>=b.from)return b;return null};
+const softTxt=(w,n)=>{const b=softOf(w,n);return b?'Estas fechas ('+b.label+') quedan pendientes de revisión por parte de dirección.':''};
 const blockOf=(w,n=7)=>{for(const b of blocks())if(w<=b.to&&add(w,n-1)>=b.from)return b;return null};
 const pool=()=>S.me?S.me.allow:0;
 const lim=k=>S.me?(k==='f'?S.me.af:S.me.av):0;
@@ -115,6 +117,7 @@ function weeksView(){
     if(k&&p&&p.s==='ok'&&p.k===k){cls+=' ok lock';tag='✔ Aprobada'}
     if(k&&p&&p.s==='p'&&p.k===k)st='Enviada · pendiente de revisar';
     if(k&&!p)st=S.dirty?'Sin guardar':'';
+    if(k&&softOf(w,7)&&!(p&&p.s==='ok'))st='ℹ Pendiente de revisión por dirección';
     let nd=0;for(let i=0;i<7;i++){const c=cover(add(w,i));if(c&&!k)nd++}
     if(nd)st=nd+(nd===1?' día suelto elegido':' días sueltos elegidos')+' · toca para elegir la semana entera';
     if(k&&ms.length){cls+=' co';st='⚠ Coincides con '+ms.map(first).join(', ')}
@@ -200,7 +203,7 @@ function detail(e,ps){
   if(!ps.length)h+='<div class="mut">Todavía no ha elegido fechas.</div>';
   ps.forEach(p=>{
     const co=[...new Set(S.A.per.filter(q=>q.e!==e.id&&q.s!=='no'&&ovl(q.wk,q.n||7,p.wk,p.n||7)&&S.A.emps.find(x=>x.id===q.e).dept===e.dept).map(q=>first(empName(q.e))))];
-    h+='<div class="item"><div class="t"><b>'+rr(p.wk,p.n||7)+'</b> · '+KN[p.k]+' · '+(p.n||7)+((p.n||7)===1?' día':' días')+'<small>'+(co.length?'⚠ coincide con '+esc(co.join(', '))+' · ':'')+(p.note?esc(p.note):'')+'</small></div><span class="chip '+p.s+'">'+({p:'pendiente',ok:'aprobada',no:'rechazada'}[p.s])+'</span>'+
+    h+='<div class="item"><div class="t"><b>'+rr(p.wk,p.n||7)+'</b> · '+KN[p.k]+' · '+(p.n||7)+((p.n||7)===1?' día':' días')+'<small>'+(co.length?'⚠ coincide con '+esc(co.join(', '))+' · ':'')+(softOf(p.wk,p.n||7)?'ℹ Periodo a revisar ('+esc(softOf(p.wk,p.n||7).label)+') · ':'')+(p.note?esc(p.note):'')+'</small></div><span class="chip '+p.s+'">'+({p:'pendiente',ok:'aprobada',no:'rechazada'}[p.s])+'</span>'+
      (p.s!=='ok'?'<button class="btn ok sm" data-a="ap" data-v="'+p.id+'">✔</button>':'')+(p.s!=='no'?'<button class="btn bad sm" data-a="rj" data-v="'+p.id+'">✕</button>':'')+'</div>';
   });
   h+='<div class="ef"><div><label>Contrato</label><select data-ed="ct" data-id="'+e.id+'"><option value="IND" '+(e.ct==='IND'?'selected':'')+'>Fijo indefinido</option><option value="FD" '+(e.ct==='FD'?'selected':'')+'>Fijo discontinuo</option></select></div>'+
@@ -353,8 +356,8 @@ const onClick=async ev=>{
     const nu=usedK(S.mode)-ds.reduce((a,x)=>a+(S.sel[x].k===S.mode?S.sel[x].n:0),0)+7;
     if(nu>lim(S.mode)){S.modal={text:'No te quedan días de '+KL[S.mode]+' suficientes para una semana completa. Te quedan '+(lim(S.mode)-usedK(S.mode))+'. Puedes elegir días sueltos en la vista "Por días".',btns:[{t:'Vale',v:'x'}]};return render()}
     ds.forEach(x=>delete S.sel[x]);S.sel[w]={k:S.mode,n:7};S.dirty=true;
-    const ms=matesAt(w);
-    if(ms.length){S.modal={text:'⚠ Vas a coincidir en estas fechas con '+ms.join(' y ')+'.\n\nIntentad no coincidir en el mismo equipo.',btns:[{t:'Quitar semana',v:'undo:'+w,c:'sec'},{t:'Mantener',v:'x'}]}}
+    const ms=matesAt(w),sf=softTxt(w,7);
+    if(ms.length||sf){S.modal={text:(ms.length?'⚠ Vas a coincidir en estas fechas con '+ms.join(' y ')+'.\n\nIntentad no coincidir en el mismo equipo.':'')+(ms.length&&sf?'\n\n':'')+(sf?'ℹ '+sf:''),btns:[{t:'Quitar semana',v:'undo:'+w,c:'sec'},{t:'Mantener',v:'x'}]}}
     return render();
   }
   if(a==='day'){
@@ -367,8 +370,8 @@ const onClick=async ev=>{
       S.dirty=true;return render()}
     if(usedK(S.mode)+1>lim(S.mode)){S.modal={text:'Ya has usado todos tus días de '+KL[S.mode]+' ('+lim(S.mode)+'). Quita alguno para poner otro.',btns:[{t:'Vale',v:'x'}]};return render()}
     S.sel[d]={k:S.mode,n:1};S.dirty=true;
-    const ms=namesIn(d,1);
-    if(ms.length){S.modal={text:'⚠ Ese día coincides con '+ms.join(' y ')+'.\n\nIntentad no coincidir en el mismo equipo.',btns:[{t:'Quitar día',v:'undo:'+d,c:'sec'},{t:'Mantener',v:'x'}]}}
+    const ms=namesIn(d,1),sf=softTxt(d,1);
+    if(ms.length||sf){S.modal={text:(ms.length?'⚠ Ese día coincides con '+ms.join(' y ')+'.\n\nIntentad no coincidir en el mismo equipo.':'')+(ms.length&&sf?'\n\n':'')+(sf?'ℹ '+sf:''),btns:[{t:'Quitar día',v:'undo:'+d,c:'sec'},{t:'Mantener',v:'x'}]}}
     return render();
   }
   if(a==='save'){
