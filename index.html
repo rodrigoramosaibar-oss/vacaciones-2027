@@ -33,6 +33,7 @@ const softOf=(w,n=7)=>{for(const b of (S.cfg.block||[]))if(b.soft&&w<=b.to&&add(
 const softTxt=(w,n)=>{const b=softOf(w,n);return b?'Estas fechas ('+b.label+') quedan pendientes de revisión por parte de dirección.':''};
 const blockOf=(w,n=7)=>{for(const b of blocks())if(w<=b.to&&add(w,n-1)>=b.from)return b;return null};
 const pool=()=>S.me?S.me.allow:0;
+const isAdm=()=>!!(S.me&&S.me.role==='admin');const isMgr=()=>!!(S.me&&(S.me.role==='admin'||S.me.role==='jefe'));
 const closed=()=>!!(S.me&&S.me.role!=='admin'&&S.cfg&&S.cfg.deadline&&Date.now()>Date.parse(S.cfg.deadline));
 const dlTxt=()=>{try{return new Date(S.cfg.deadline).toLocaleString('es-ES',{timeZone:'Europe/Madrid',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).replace(',',' a las')}catch(e){return ''}};
 const CLOSEDTX='El plazo ha cerrado. Ya no se pueden modificar las fechas mientras revisamos las vacaciones de todo el equipo. Si necesitas algún cambio, habla con tu responsable.';
@@ -76,7 +77,7 @@ function viewNewPin(){
    (S.err?'<div class="err">'+esc(S.err)+'</div>':'')+'<h2>'+(second?'Repítelo para confirmar':'Código nuevo')+'</h2>'+pinpad(second?S.pin2:S.pin);
 }
 function viewNav(){
-  if(S.me.role!=='admin')return '';
+  if(!isMgr())return '';
   return '<div class="nav"><button data-a="tab" data-v="mine" class="'+(S.tab==='mine'?'on':'')+'">Mías</button><button data-a="tab" data-v="track" class="'+(S.tab==='track'?'on':'')+'">Seguimiento</button><button data-a="tab" data-v="team" class="'+(S.tab==='team'?'on':'')+'">Equipo</button><button data-a="tab" data-v="cov" class="'+(S.tab==='cov'?'on':'')+'">Cobertura</button></div>';
 }
 function viewTop(){
@@ -192,9 +193,9 @@ function viewTeam(){
   if(!A)return h+'<div class="info">Cargando…</div>';
   const act=A.emps.filter(e=>e.active),sent=act.filter(e=>e.sent).length,pend=A.per.filter(p=>p.s==='p').length;
   h+='<div class="kpi"><div><b>'+act.length+'</b><span>personas</span></div><div><b>'+sent+'</b><span>han enviado</span></div><div><b>'+(act.length-sent)+'</b><span>faltan</span></div><div><b>'+pend+'</b><span>por revisar</span></div></div>';
-  h+='<div class="pbtns" style="margin:12px 0"><button class="btn" data-a="xl">⬇ Descargar Excel</button><button class="btn sec" data-a="appall">✔ Aprobar pendientes</button></div>';
+  h+='<div class="pbtns" style="margin:12px 0">'+(isAdm()?'<button class="btn" data-a="xl">⬇ Descargar Excel</button>':'')+'<button class="btn '+(isAdm()?'sec':'')+'" data-a="appall">✔ Aprobar pendientes</button></div>';
   const ds=['Todos',...new Set(A.emps.map(e=>e.dept))];
-  h+='<div class="chips">'+ds.map(d=>'<button class="'+(S.adept===d?'on':'')+'" data-a="adept" data-v="'+esc(d)+'">'+esc(d)+'</button>').join('')+'<button data-a="cfg">⚙ Ajustes</button></div>';
+  h+='<div class="chips">'+ds.map(d=>'<button class="'+(S.adept===d?'on':'')+'" data-a="adept" data-v="'+esc(d)+'">'+esc(d)+'</button>').join('')+(isAdm()?'<button data-a="cfg">⚙ Ajustes</button>':'')+'</div>';
   A.emps.filter(e=>e.active&&(S.adept==='Todos'||e.dept===S.adept)).forEach(e=>{
     const ps=perOf(e.id),live=ps.filter(p=>p.s!=='no'),npend=ps.filter(p=>p.s==='p').length;
     h+='<div class="card" style="padding:12px"><div class="row" data-a="open" data-v="'+e.id+'" style="cursor:pointer"><div><b>'+esc(e.name)+'</b><div class="mut" style="font-size:14px">'+esc(e.dept)+(e.puesto?' · '+esc(e.puesto):'')+' · '+(e.ct==='FD'?'Discontinuo':'Indefinido')+'</div></div><div style="text-align:right"><b>'+dsum(live)+'/'+e.pool+'</b><div class="mut" style="font-size:12px">días</div><div>'+(e.sent?(npend?'<span class="chip p">'+npend+' por revisar</span>':'<span class="chip ok">revisado</span>'):'<span class="chip draft">sin enviar</span>')+'</div></div></div>';
@@ -209,8 +210,9 @@ function detail(e,ps){
   ps.forEach(p=>{
     const co=[...new Set(S.A.per.filter(q=>q.e!==e.id&&q.s!=='no'&&ovl(q.wk,q.n||7,p.wk,p.n||7)&&S.A.emps.find(x=>x.id===q.e).dept===e.dept).map(q=>first(empName(q.e))))];
     h+='<div class="item"><div class="t"><b>'+rr(p.wk,p.n||7)+'</b> · '+KN[p.k]+' · '+(p.n||7)+((p.n||7)===1?' día':' días')+'<small>'+(co.length?'⚠ coincide con '+esc(co.join(', '))+' · ':'')+(softOf(p.wk,p.n||7)?'ℹ Periodo a revisar ('+esc(softOf(p.wk,p.n||7).label)+') · ':'')+(p.note?esc(p.note):'')+'</small></div><span class="chip '+p.s+'">'+({p:'pendiente',ok:'aprobada',no:'rechazada'}[p.s])+'</span>'+
-     (p.s!=='ok'?'<button class="btn ok sm" data-a="ap" data-v="'+p.id+'">✔</button>':'')+(p.s!=='no'?'<button class="btn bad sm" data-a="rj" data-v="'+p.id+'">✕</button>':'')+'</div>';
+     ((isAdm()||e.id!==S.me.id)?(p.s!=='ok'?'<button class="btn ok sm" data-a="ap" data-v="'+p.id+'">✔</button>':'')+(p.s!=='no'?'<button class="btn bad sm" data-a="rj" data-v="'+p.id+'">✕</button>':''):'')+'</div>';
   });
+  if(!isAdm())return h+'</div>';
   h+='<div class="ef"><div><label>Contrato</label><select data-ed="ct" data-id="'+e.id+'"><option value="IND" '+(e.ct==='IND'?'selected':'')+'>Fijo indefinido</option><option value="FD" '+(e.ct==='FD'?'selected':'')+'>Fijo discontinuo</option></select></div>'+
    '<div><label>Días de bolsa (vacío = por contrato)</label><input type="number" data-ed="allow" data-id="'+e.id+'" value="'+(e.allow??'')+'" placeholder="'+e.pool+'"></div>'+
    '<div><label>Equipo</label><select data-ed="dept" data-id="'+e.id+'">'+['Sala','Cocina','Office'].map(d=>'<option '+(e.dept===d?'selected':'')+'>'+d+'</option>').join('')+'</select></div>'+
@@ -263,7 +265,7 @@ async function tryLogin(){
     if(!r.ok){S.err=ERR[r.err]||'Error';S.pin='';S.busy=false;return render()}
     S.pw=S.pin;setMe(r);localStorage.setItem('vac27who',S.who.id);
     S.busy=false;S.pin='';S.pin2='';
-    if(r.emp.must_change){S.view='newpin'}else{S.view='app';S.tab=r.emp.role==='admin'?'track':'mine';if(r.emp.role==='admin')loadAdmin()}
+    if(r.emp.must_change){S.view='newpin'}else{S.view='app';S.tab=r.emp.role==='admin'?'track':'mine';if(r.emp.role==='admin'||r.emp.role==='jefe')loadAdmin()}
   }catch(e){S.err='No hay conexión. Inténtalo otra vez.';S.pin='';S.busy=false}
   render();
 }
@@ -352,14 +354,14 @@ const onClick=async ev=>{
       const r=await rpc('vac_me',{p_id:S.me.id,p_pin:S.pw});
       if(!r.ok){toast(ERR[r.err]||'No se ha podido actualizar');return}
       const md=S.mode,gr=S.gran,tb=S.tab;setMe(r);S.mode=md;S.gran=gr;S.tab=tb;S.modal=null;
-      if(S.me.role==='admin')await loadAdmin();
+      if(isMgr())await loadAdmin();
       toast('✔ Datos actualizados');
     }catch(e){toast('Sin conexión. Inténtalo otra vez.')}
     return render();
   }
   if(a==='out'){if(S.dirty&&!confirm('Tienes cambios sin guardar. ¿Salir igualmente?'))return;S.pw='';S.me=null;S.A=null;S.view='login';S.step=0;S.pin='';S.err='';S.tab='mine';return render()}
   if(a==='mode'){S.mode=v;return render()}
-  if(a==='tab'){S.tab=v;S.open=null;if(v!=='mine'&&S.me.role==='admin')loadAdmin();return render()}
+  if(a==='tab'){S.tab=v;S.open=null;if(v!=='mine'&&isMgr())loadAdmin();return render()}
   if(a==='cpmiss'){const t=missTxt();try{await navigator.clipboard.writeText(t);toast('Lista copiada')}catch(e){prompt('Copia la lista:',t)}return}
   if(a==='gotoemp'){S.tab='team';S.adept='Todos';S.open=+v;render();return}
   if(a==='gran'){S.gran=v;return render()}
@@ -409,7 +411,7 @@ const onClick=async ev=>{
   if(a==='xl')return xlsx();
   if(a==='ap'){await adminCall('vac_admin_status',{p_ids:[+v],p_status:'ok',p_note:''});return}
   if(a==='rj'){S.modal={text:'¿Rechazar esta semana? Se avisará en su pantalla.',note:true,btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Rechazar',v:'yes',c:'bad'}],run:n=>adminCall('vac_admin_status',{p_ids:[+v],p_status:'no',p_note:n})};return render()}
-  if(a==='appall'){const ids=S.A.per.filter(p=>p.s==='p').map(p=>p.id);if(!ids.length)return toast('No hay nada pendiente');S.modal={text:'¿Aprobar las '+ids.length+' semanas pendientes de todo el equipo?',btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Aprobar todo',v:'yes',c:'ok'}],run:()=>adminCall('vac_admin_status',{p_ids:ids,p_status:'ok',p_note:''})};return render()}
+  if(a==='appall'){const ids=S.A.per.filter(p=>p.s==='p'&&(isAdm()||p.e!==S.me.id)).map(p=>p.id);if(!ids.length)return toast('No hay nada pendiente');S.modal={text:'¿Aprobar las '+ids.length+' semanas pendientes de '+(isAdm()?'todo el equipo':'tu equipo')+'?',btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Aprobar todo',v:'yes',c:'ok'}],run:()=>adminCall('vac_admin_status',{p_ids:ids,p_status:'ok',p_note:''})};return render()}
   if(a==='reset'){const e=S.A.emps.find(x=>x.id==v);S.modal={text:'¿Reiniciar el código de '+e.name+'? Volverá al código inicial y tendrá que elegir uno nuevo.',btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Reiniciar',v:'yes'}],run:()=>adminCall('vac_admin_emp',{p_emp:+v,p_patch:{resetpin:'true'}})};return render()}
   if(a==='cfg'){S.tab='cfg';return render()}
   if(a==='savecfg'){
