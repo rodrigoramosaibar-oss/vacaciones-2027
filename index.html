@@ -193,7 +193,7 @@ function viewTeam(){
   if(!A)return h+'<div class="info">Cargando…</div>';
   const act=A.emps.filter(e=>e.active),sent=act.filter(e=>e.sent).length,pend=A.per.filter(p=>p.s==='p').length;
   h+='<div class="kpi"><div><b>'+act.length+'</b><span>personas</span></div><div><b>'+sent+'</b><span>han enviado</span></div><div><b>'+(act.length-sent)+'</b><span>faltan</span></div><div><b>'+pend+'</b><span>por revisar</span></div></div>';
-  h+='<div class="pbtns" style="margin:12px 0">'+(isAdm()?'<button class="btn" data-a="xl">⬇ Descargar Excel</button>':'')+'<button class="btn '+(isAdm()?'sec':'')+'" data-a="appall">✔ Aprobar pendientes</button></div>';
+  h+='<div class="pbtns" style="margin:12px 0">'+(isAdm()?'<button class="btn" data-a="xl">⬇ Descargar Excel</button>':'')+''+(isAdm()?'<button class="btn sec" data-a="appall">✔ Aprobar pendientes</button>':'')+'</div>';
   const ds=['Todos',...new Set(A.emps.map(e=>e.dept))];
   h+='<div class="chips">'+ds.map(d=>'<button class="'+(S.adept===d?'on':'')+'" data-a="adept" data-v="'+esc(d)+'">'+esc(d)+'</button>').join('')+(isAdm()?'<button data-a="cfg">⚙ Ajustes</button>':'')+'</div>';
   A.emps.filter(e=>e.active&&(S.adept==='Todos'||e.dept===S.adept)).forEach(e=>{
@@ -411,7 +411,7 @@ const onClick=async ev=>{
   if(a==='xl')return xlsx();
   if(a==='ap'){await adminCall('vac_admin_status',{p_ids:[+v],p_status:'ok',p_note:''});return}
   if(a==='rj'){S.modal={text:'¿Rechazar esta semana? Se avisará en su pantalla.',note:true,btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Rechazar',v:'yes',c:'bad'}],run:n=>adminCall('vac_admin_status',{p_ids:[+v],p_status:'no',p_note:n})};return render()}
-  if(a==='appall'){const ids=S.A.per.filter(p=>p.s==='p'&&(isAdm()||p.e!==S.me.id)).map(p=>p.id);if(!ids.length)return toast('No hay nada pendiente');S.modal={text:'¿Aprobar las '+ids.length+' semanas pendientes de '+(isAdm()?'todo el equipo':'tu equipo')+'?',btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Aprobar todo',v:'yes',c:'ok'}],run:()=>adminCall('vac_admin_status',{p_ids:ids,p_status:'ok',p_note:''})};return render()}
+  if(a==='appall'){if(!isAdm())return;const ids=S.A.per.filter(p=>p.s==='p'&&(isAdm()||p.e!==S.me.id)).map(p=>p.id);if(!ids.length)return toast('No hay nada pendiente');S.modal={text:'¿Aprobar las '+ids.length+' semanas pendientes de '+(isAdm()?'todo el equipo':'tu equipo')+'?',btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Aprobar todo',v:'yes',c:'ok'}],run:()=>adminCall('vac_admin_status',{p_ids:ids,p_status:'ok',p_note:''})};return render()}
   if(a==='reset'){const e=S.A.emps.find(x=>x.id==v);S.modal={text:'¿Reiniciar el código de '+e.name+'? Volverá al código inicial y tendrá que elegir uno nuevo.',btns:[{t:'Cancelar',v:'no',c:'sec'},{t:'Reiniciar',v:'yes'}],run:()=>adminCall('vac_admin_emp',{p_emp:+v,p_patch:{resetpin:'true'}})};return render()}
   if(a==='cfg'){S.tab='cfg';return render()}
   if(a==='savecfg'){
