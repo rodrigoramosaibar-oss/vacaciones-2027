@@ -80,7 +80,7 @@ function viewNav(){
   return '<div class="nav"><button data-a="tab" data-v="mine" class="'+(S.tab==='mine'?'on':'')+'">Mías</button><button data-a="tab" data-v="track" class="'+(S.tab==='track'?'on':'')+'">Seguimiento</button><button data-a="tab" data-v="team" class="'+(S.tab==='team'?'on':'')+'">Equipo</button><button data-a="tab" data-v="cov" class="'+(S.tab==='cov'?'on':'')+'">Cobertura</button></div>';
 }
 function viewTop(){
-  return '<div class="top"><h1>'+esc(S.me.name)+'<small>'+esc(S.me.dept)+' · '+(S.me.ct==='FD'?'Fijo discontinuo':'Fijo indefinido')+'</small></h1><button class="btn sec sm" data-a="out">Salir</button></div>';
+  return '<div class="top"><h1>'+esc(S.me.name)+'<small>'+esc(S.me.dept)+' · '+(S.me.ct==='FD'?'Fijo discontinuo':'Fijo indefinido')+'</small></h1><div style="display:flex;gap:8px;flex-shrink:0"><button class="btn sec sm" data-a="refresh">🔄 Actualizar</button><button class="btn sec sm" data-a="out">Salir</button></div></div>';
 }
 function ranges(){
   const it=Object.entries(S.sel).map(([s,o])=>({s,e:add(s,o.n-1),k:o.k,n:o.n,wk:o.n===7})).sort((a,b)=>a.s.localeCompare(b.s));
@@ -345,6 +345,18 @@ const onClick=async ev=>{
       return}
   }
   if(a==='kb'){if(S.view==='newpin'&&S.pin.length===4&&S.pin2.length>0)S.pin2=S.pin2.slice(0,-1);else S.pin=S.pin.slice(0,-1);return render()}
+  if(a==='refresh'){
+    if(S.dirty&&!confirm('Tienes cambios sin guardar. Si actualizas, se perderán. ¿Actualizar igualmente?'))return;
+    toast('Actualizando…');
+    try{
+      const r=await rpc('vac_me',{p_id:S.me.id,p_pin:S.pw});
+      if(!r.ok){toast(ERR[r.err]||'No se ha podido actualizar');return}
+      const md=S.mode,gr=S.gran,tb=S.tab;setMe(r);S.mode=md;S.gran=gr;S.tab=tb;S.modal=null;
+      if(S.me.role==='admin')await loadAdmin();
+      toast('✔ Datos actualizados');
+    }catch(e){toast('Sin conexión. Inténtalo otra vez.')}
+    return render();
+  }
   if(a==='out'){if(S.dirty&&!confirm('Tienes cambios sin guardar. ¿Salir igualmente?'))return;S.pw='';S.me=null;S.A=null;S.view='login';S.step=0;S.pin='';S.err='';S.tab='mine';return render()}
   if(a==='mode'){S.mode=v;return render()}
   if(a==='tab'){S.tab=v;S.open=null;if(v!=='mine'&&S.me.role==='admin')loadAdmin();return render()}
