@@ -27,12 +27,15 @@ async function rpc(f,b){
   const r=await fetch(U+'/rest/v1/rpc/'+f,{method:'POST',headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},body:JSON.stringify(b)});
   if(!r.ok)throw new Error('http '+r.status);return r.json();
 }
-const ERR={AUTH:'Código incorrecto. Inténtalo de nuevo.',LOCK:'Demasiados intentos. Espera 15 minutos o pide a tu responsable que reinicie tu código.',PIN:'Primero tienes que cambiar tu código.',BADPIN:'El código nuevo debe tener 4 números y ser distinto del anterior.',POOL:'Te has pasado de días. Quita alguno.',BLOCK:'Esas fechas no están disponibles.',RANGE:'Fecha fuera de 2027.',LOCKED:'No puedes quitar algo ya aprobado. Habla con tu responsable.',ROLE:'No tienes permiso.',BAD:'Datos no válidos.',DUP:'Fechas repetidas.'};
+const ERR={AUTH:'Código incorrecto. Inténtalo de nuevo.',LOCK:'Demasiados intentos. Espera 15 minutos o pide a tu responsable que reinicie tu código.',PIN:'Primero tienes que cambiar tu código.',BADPIN:'El código nuevo debe tener 4 números y ser distinto del anterior.',POOL:'Te has pasado de días. Quita alguno.',BLOCK:'Esas fechas no están disponibles.',RANGE:'Fecha fuera de 2027.',LOCKED:'No puedes quitar algo ya aprobado. Habla con tu responsable.',ROLE:'No tienes permiso.',BAD:'Datos no válidos.',DUP:'Fechas repetidas.',CLOSED:'El plazo para elegir fechas ya ha cerrado. Si necesitas algún cambio, habla con tu responsable.'};
 const blocks=()=>(S.cfg.block||[]).filter(b=>!b.soft);
 const softOf=(w,n=7)=>{for(const b of (S.cfg.block||[]))if(b.soft&&w<=b.to&&add(w,n-1)>=b.from)return b;return null};
 const softTxt=(w,n)=>{const b=softOf(w,n);return b?'Estas fechas ('+b.label+') quedan pendientes de revisión por parte de dirección.':''};
 const blockOf=(w,n=7)=>{for(const b of blocks())if(w<=b.to&&add(w,n-1)>=b.from)return b;return null};
 const pool=()=>S.me?S.me.allow:0;
+const closed=()=>!!(S.me&&S.me.role!=='admin'&&S.cfg&&S.cfg.deadline&&Date.now()>Date.parse(S.cfg.deadline));
+const dlTxt=()=>{try{return new Date(S.cfg.deadline).toLocaleString('es-ES',{timeZone:'Europe/Madrid',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).replace(',',' a las')}catch(e){return ''}};
+const CLOSEDTX='El plazo ha cerrado. Ya no se pueden modificar las fechas mientras revisamos las vacaciones de todo el equipo. Si necesitas algún cambio, habla con tu responsable.';
 const lim=k=>S.me?(k==='f'?S.me.af:S.me.av):0;
 const usedK=(k,sel)=>Object.values(sel||S.sel).filter(o=>o.k===k).reduce((a,o)=>a+o.n,0);
 const KL={v:'vacaciones',f:'festivos'};
@@ -94,13 +97,15 @@ function viewMine(){
   let tx;
   if(S.gran==='w')tx=S.mode==='v'?'<b>Vacaciones:</b> toca la semana completa (lunes a domingo). Cuenta 7 días.':'<b>Festivos:</b> la semana son 5 festivos (lunes a viernes) + 2 días libres (sábado y domingo). Cuenta 7 días.';
   else tx=S.mode==='v'?'<b>Vacaciones:</b> toca los días que quieras. Cada día cuenta 1.':'<b>Festivos:</b> toca los días que quieras. Cada día cuenta 1.';
-  h+='<div class="info">'+tx+' Toca otra vez para quitarlo.</div>';
+  if(closed())h+='<div class="err">🔒 '+CLOSEDTX+'</div>';
+  else{ if(S.cfg&&S.cfg.deadline)h+='<div class="info" style="background:#fff4d6;border-color:#f0c24b">⏰ <b>Plazo hasta el '+dlTxt()+'.</b> Después ya no se podrán modificar las fechas.</div>'; h+='<div class="info">'+tx+' Toca otra vez para quitarlo.</div>'}
   const rej=S.per.filter(p=>p.s==='no'&&!cover(p.wk));
   if(rej.length)h+='<div class="err">No se han aceptado: '+rej.map(p=>rr(p.wk,p.n||7)+(p.note?' ("'+esc(p.note)+'")':'')).join('; ')+'. Elige otras fechas.</div>';
   const rg=ranges();
   if(rg.length&&S.gran==='d')h+='<div class="card" style="padding:12px 16px"><b>Lo que llevas elegido</b>'+rg.map(x=>'<div class="sumr"><span class="dot" style="background:'+(x.k==='v'?'var(--vac)':'var(--fest)')+'"></span><b>'+rr(x.s,x.n===1?1:x.n)+'</b><span class="mut">'+(x.k==='v'?'Vacaciones':'Festivos')+' · '+x.n+(x.n===1?' día':' días')+'</span></div>').join('')+'</div>';
   if(S.gran==='w')h+=weeksView();else h+=daysView();
   const wasSent=!!S.me.sent;
+  if(closed())return h;
   h+='<div class="sendbar"><div><button class="btn full" data-a="save" '+(S.busy||(!S.dirty&&wasSent)?'disabled':'')+'>'+(S.busy?'Guardando…':S.dirty?'Guardar y enviar':wasSent?'✔ Enviado':'Guardar y enviar')+'</button></div></div>';
   return h;
 }
@@ -346,6 +351,7 @@ const onClick=async ev=>{
   if(a==='cpmiss'){const t=missTxt();try{await navigator.clipboard.writeText(t);toast('Lista copiada')}catch(e){prompt('Copia la lista:',t)}return}
   if(a==='gotoemp'){S.tab='team';S.adept='Todos';S.open=+v;render();return}
   if(a==='gran'){S.gran=v;return render()}
+  if((a==='wk'||a==='day'||a==='save')&&closed()){S.modal={text:CLOSEDTX,btns:[{t:'Vale',v:'x'}]};return render()}
   if(a==='wk'){
     const w=t.dataset.w,o=S.sel[w];
     if(o&&o.n===7){
