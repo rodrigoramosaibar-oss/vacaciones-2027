@@ -31,6 +31,9 @@ const ERR={AUTH:'Código incorrecto. Inténtalo de nuevo.',LOCK:'Demasiados inte
 const blocks=()=>S.cfg.block||[];
 const blockOf=(w,n=7)=>{for(const b of blocks())if(w<=b.to&&add(w,n-1)>=b.from)return b;return null};
 const pool=()=>S.me?S.me.allow:0;
+const lim=k=>S.me?(k==='f'?S.me.af:S.me.av):0;
+const usedK=(k,sel)=>Object.values(sel||S.sel).filter(o=>o.k===k).reduce((a,o)=>a+o.n,0);
+const KL={v:'vacaciones',f:'festivos'};
 const used=()=>Object.values(S.sel).reduce((a,o)=>a+o.n,0);
 const daysOf=k=>Object.values(S.sel).filter(o=>o.k===k).reduce((a,o)=>a+o.n,0);
 function toast(t){S.toast=t;render();setTimeout(()=>{if(S.toast===t){S.toast='';render()}},3500)}
@@ -81,10 +84,10 @@ function ranges(){
   return out;
 }
 function viewMine(){
-  const nv=daysOf('v'),nf=daysOf('f'),tot=nv+nf,P=pool(),left=P-tot;
+  const nv=daysOf('v'),nf=daysOf('f'),lv=lim('v')-nv,lf=lim('f')-nf,lm=S.mode==='v'?lv:lf;
   let h=viewTop()+viewNav();
-  h+='<div class="card"><div class="pool"><b>'+left+'</b><span>días por elegir <span class="mut">(de '+P+')</span></span></div><div class="bar"><i style="width:'+Math.min(100,tot/P*100)+'%"></i></div><div class="mut" style="font-size:14px;margin-top:6px">Te quedan '+Math.floor(left/7)+(Math.floor(left/7)===1?' semana completa y ':' semanas completas y ')+(left%7)+((left%7)===1?' día.':' días.')+' Una semana completa cuenta 7 días y un día suelto cuenta 1.</div></div>';
-  h+='<div class="tabs"><button class="tab vac '+(S.mode==='v'?'on':'')+'" data-a="mode" data-v="v"><span>Vacaciones</span><b>'+nv+'</b><small>días</small></button><button class="tab fest '+(S.mode==='f'?'on':'')+'" data-a="mode" data-v="f"><span>Festivos</span><b>'+nf+'</b><small>días</small></button></div>';
+  h+='<div class="tabs"><button class="tab vac '+(S.mode==='v'?'on':'')+'" data-a="mode" data-v="v"><span>Vacaciones</span><b>'+lv+'</b><small>de '+lim('v')+' días por elegir</small></button><button class="tab fest '+(S.mode==='f'?'on':'')+'" data-a="mode" data-v="f"><span>Festivos</span><b>'+lf+'</b><small>de '+lim('f')+' días por elegir</small></button></div>';
+  h+='<div class="mut" style="font-size:14px;margin:2px 2px 8px">Ahora estás eligiendo <b>'+KL[S.mode]+'</b>. Te quedan '+Math.floor(lm/7)+(Math.floor(lm/7)===1?' semana completa y ':' semanas completas y ')+(lm%7)+((lm%7)===1?' día':' días')+'. Una semana completa cuenta 7 días y un día suelto cuenta 1.</div>';
   h+='<div class="gran"><button data-a="gran" data-v="w" class="'+(S.gran==='w'?'on':'')+'">📅 Por semanas</button><button data-a="gran" data-v="d" class="'+(S.gran==='d'?'on':'')+'">🗓 Por días</button></div>';
   let tx;
   if(S.gran==='w')tx=S.mode==='v'?'<b>Vacaciones:</b> toca la semana completa (lunes a domingo). Cuenta 7 días.':'<b>Festivos:</b> la semana son 5 festivos (lunes a viernes) + 2 días libres (sábado y domingo). Cuenta 7 días.';
@@ -344,11 +347,11 @@ const onClick=async ev=>{
     const w=t.dataset.w,o=S.sel[w];
     if(o&&o.n===7){
       if(locked(w)){S.modal={text:'Esta semana ya está aprobada por Rodrigo. Si necesitas cambiarla, habla con él.',btns:[{t:'Vale',v:'x'}]};return render()}
-      if(o.k!==S.mode){o.k=S.mode}else delete S.sel[w];S.dirty=true;return render()}
+      if(o.k!==S.mode){if(usedK(S.mode)+7>lim(S.mode)){S.modal={text:'No te quedan días de '+KL[S.mode]+' para cambiar esta semana a '+KL[S.mode]+'. Te quedan '+(lim(S.mode)-usedK(S.mode))+'.',btns:[{t:'Vale',v:'x'}]};return render()}o.k=S.mode}else delete S.sel[w];S.dirty=true;return render()}
     const ds=[];for(let i=0;i<7;i++){const c=cover(add(w,i));if(c&&!ds.includes(c))ds.push(c)}
     if(ds.some(locked)){S.modal={text:'En esa semana tienes días ya aprobados por Rodrigo. Habla con él para cambiarlos.',btns:[{t:'Vale',v:'x'}]};return render()}
-    const nu=used()-ds.reduce((a,x)=>a+S.sel[x].n,0)+7;
-    if(nu>pool()){S.modal={text:'No te quedan días suficientes para una semana completa. Te quedan '+(pool()-used())+'. Puedes elegir días sueltos en la vista "Por días".',btns:[{t:'Vale',v:'x'}]};return render()}
+    const nu=usedK(S.mode)-ds.reduce((a,x)=>a+(S.sel[x].k===S.mode?S.sel[x].n:0),0)+7;
+    if(nu>lim(S.mode)){S.modal={text:'No te quedan días de '+KL[S.mode]+' suficientes para una semana completa. Te quedan '+(lim(S.mode)-usedK(S.mode))+'. Puedes elegir días sueltos en la vista "Por días".',btns:[{t:'Vale',v:'x'}]};return render()}
     ds.forEach(x=>delete S.sel[x]);S.sel[w]={k:S.mode,n:7};S.dirty=true;
     const ms=matesAt(w);
     if(ms.length){S.modal={text:'⚠ Vas a coincidir en estas fechas con '+ms.join(' y ')+'.\n\nIntentad no coincidir en el mismo equipo.',btns:[{t:'Quitar semana',v:'undo:'+w,c:'sec'},{t:'Mantener',v:'x'}]}}
@@ -362,7 +365,7 @@ const onClick=async ev=>{
       if(o.n===7){delete S.sel[s0];for(let i=0;i<7;i++){const x=add(s0,i);if(x!==d&&!blockOf(x,1))S.sel[x]={k:o.k,n:1}}toast('La semana se ha dividido en días')}
       else delete S.sel[s0];
       S.dirty=true;return render()}
-    if(used()+1>pool()){S.modal={text:'Ya has usado todos tus días ('+pool()+'). Quita alguno para poner otro.',btns:[{t:'Vale',v:'x'}]};return render()}
+    if(usedK(S.mode)+1>lim(S.mode)){S.modal={text:'Ya has usado todos tus días de '+KL[S.mode]+' ('+lim(S.mode)+'). Quita alguno para poner otro.',btns:[{t:'Vale',v:'x'}]};return render()}
     S.sel[d]={k:S.mode,n:1};S.dirty=true;
     const ms=namesIn(d,1);
     if(ms.length){S.modal={text:'⚠ Ese día coincides con '+ms.join(' y ')+'.\n\nIntentad no coincidir en el mismo equipo.',btns:[{t:'Quitar día',v:'undo:'+d,c:'sec'},{t:'Mantener',v:'x'}]}}
