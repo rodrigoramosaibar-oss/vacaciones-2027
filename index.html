@@ -27,7 +27,7 @@ async function rpc(f,b){
   const r=await fetch(U+'/rest/v1/rpc/'+f,{method:'POST',headers:{apikey:K,Authorization:'Bearer '+K,'Content-Type':'application/json'},body:JSON.stringify(b)});
   if(!r.ok)throw new Error('http '+r.status);return r.json();
 }
-const ERR={AUTH:'Código incorrecto. Inténtalo de nuevo.',LOCK:'Demasiados intentos. Espera 15 minutos o pide a Rodrigo que reinicie tu código.',PIN:'Primero tienes que cambiar tu código.',BADPIN:'El código nuevo debe tener 4 números y ser distinto del anterior.',POOL:'Te has pasado de días. Quita alguno.',BLOCK:'Esas fechas no están disponibles.',RANGE:'Fecha fuera de 2027.',LOCKED:'No puedes quitar algo ya aprobado. Habla con Rodrigo.',ROLE:'No tienes permiso.',BAD:'Datos no válidos.',DUP:'Fechas repetidas.'};
+const ERR={AUTH:'Código incorrecto. Inténtalo de nuevo.',LOCK:'Demasiados intentos. Espera 15 minutos o pide a tu responsable que reinicie tu código.',PIN:'Primero tienes que cambiar tu código.',BADPIN:'El código nuevo debe tener 4 números y ser distinto del anterior.',POOL:'Te has pasado de días. Quita alguno.',BLOCK:'Esas fechas no están disponibles.',RANGE:'Fecha fuera de 2027.',LOCKED:'No puedes quitar algo ya aprobado. Habla con tu responsable.',ROLE:'No tienes permiso.',BAD:'Datos no válidos.',DUP:'Fechas repetidas.'};
 const blocks=()=>S.cfg.block||[];
 const blockOf=(w,n=7)=>{for(const b of blocks())if(w<=b.to&&add(w,n-1)>=b.from)return b;return null};
 const pool=()=>S.me?S.me.allow:0;
@@ -94,12 +94,12 @@ function viewMine(){
   else tx=S.mode==='v'?'<b>Vacaciones:</b> toca los días que quieras. Cada día cuenta 1.':'<b>Festivos:</b> toca los días que quieras. Cada día cuenta 1.';
   h+='<div class="info">'+tx+' Toca otra vez para quitarlo.</div>';
   const rej=S.per.filter(p=>p.s==='no'&&!cover(p.wk));
-  if(rej.length)h+='<div class="err">Rodrigo no ha aceptado: '+rej.map(p=>rr(p.wk,p.n||7)+(p.note?' ("'+esc(p.note)+'")':'')).join('; ')+'. Elige otras fechas.</div>';
+  if(rej.length)h+='<div class="err">No se han aceptado: '+rej.map(p=>rr(p.wk,p.n||7)+(p.note?' ("'+esc(p.note)+'")':'')).join('; ')+'. Elige otras fechas.</div>';
   const rg=ranges();
   if(rg.length&&S.gran==='d')h+='<div class="card" style="padding:12px 16px"><b>Lo que llevas elegido</b>'+rg.map(x=>'<div class="sumr"><span class="dot" style="background:'+(x.k==='v'?'var(--vac)':'var(--fest)')+'"></span><b>'+rr(x.s,x.n===1?1:x.n)+'</b><span class="mut">'+(x.k==='v'?'Vacaciones':'Festivos')+' · '+x.n+(x.n===1?' día':' días')+'</span></div>').join('')+'</div>';
   if(S.gran==='w')h+=weeksView();else h+=daysView();
   const wasSent=!!S.me.sent;
-  h+='<div class="sendbar"><div><button class="btn full" data-a="save" '+(S.busy||(!S.dirty&&wasSent)?'disabled':'')+'>'+(S.busy?'Guardando…':S.dirty?'Guardar y enviar a Rodrigo':wasSent?'✔ Enviado a Rodrigo':'Guardar y enviar a Rodrigo')+'</button></div></div>';
+  h+='<div class="sendbar"><div><button class="btn full" data-a="save" '+(S.busy||(!S.dirty&&wasSent)?'disabled':'')+'>'+(S.busy?'Guardando…':S.dirty?'Guardar y enviar':wasSent?'✔ Enviado':'Guardar y enviar')+'</button></div></div>';
   return h;
 }
 function weeksView(){
@@ -113,7 +113,7 @@ function weeksView(){
     let cls='wk',tag='',st='';
     if(k){cls+=' '+k;tag=KN[k]}
     if(k&&p&&p.s==='ok'&&p.k===k){cls+=' ok lock';tag='✔ Aprobada'}
-    if(k&&p&&p.s==='p'&&p.k===k)st='Enviada · pendiente de Rodrigo';
+    if(k&&p&&p.s==='p'&&p.k===k)st='Enviada · pendiente de revisar';
     if(k&&!p)st=S.dirty?'Sin guardar':'';
     let nd=0;for(let i=0;i<7;i++){const c=cover(add(w,i));if(c&&!k)nd++}
     if(nd)st=nd+(nd===1?' día suelto elegido':' días sueltos elegidos')+' · toca para elegir la semana entera';
@@ -286,7 +286,7 @@ async function save(){
     if(!r.ok){S.busy=false;S.modal={text:(ERR[r.err]||'Error')+(r.label?' ('+r.label+')':''),btns:[{t:'Vale',v:'x'}]};return render()}
     setMe(r);
     S.busy=false;
-    S.modal={text:'✔ Guardado y enviado a Rodrigo.\n\nPuedes volver cuando quieras para cambiar tus fechas mientras no estén aprobadas.',btns:[{t:'Vale',v:'x'}]};
+    S.modal={text:'✔ Guardado y enviado.\n\nPuedes volver cuando quieras para cambiar tus fechas mientras no estén aprobadas.',btns:[{t:'Vale',v:'x'}]};
   }catch(e){S.busy=false;S.modal={text:'No hay conexión. Tus cambios NO se han guardado. Inténtalo otra vez.',btns:[{t:'Vale',v:'x'}]}}
   render();
 }
@@ -346,10 +346,10 @@ const onClick=async ev=>{
   if(a==='wk'){
     const w=t.dataset.w,o=S.sel[w];
     if(o&&o.n===7){
-      if(locked(w)){S.modal={text:'Esta semana ya está aprobada por Rodrigo. Si necesitas cambiarla, habla con él.',btns:[{t:'Vale',v:'x'}]};return render()}
+      if(locked(w)){S.modal={text:'Esta semana ya está aprobada. Si necesitas cambiarla, habla con tu responsable.',btns:[{t:'Vale',v:'x'}]};return render()}
       if(o.k!==S.mode){if(usedK(S.mode)+7>lim(S.mode)){S.modal={text:'No te quedan días de '+KL[S.mode]+' para cambiar esta semana a '+KL[S.mode]+'. Te quedan '+(lim(S.mode)-usedK(S.mode))+'.',btns:[{t:'Vale',v:'x'}]};return render()}o.k=S.mode}else delete S.sel[w];S.dirty=true;return render()}
     const ds=[];for(let i=0;i<7;i++){const c=cover(add(w,i));if(c&&!ds.includes(c))ds.push(c)}
-    if(ds.some(locked)){S.modal={text:'En esa semana tienes días ya aprobados por Rodrigo. Habla con él para cambiarlos.',btns:[{t:'Vale',v:'x'}]};return render()}
+    if(ds.some(locked)){S.modal={text:'En esa semana tienes días ya aprobados. Habla con tu responsable para cambiarlos.',btns:[{t:'Vale',v:'x'}]};return render()}
     const nu=usedK(S.mode)-ds.reduce((a,x)=>a+(S.sel[x].k===S.mode?S.sel[x].n:0),0)+7;
     if(nu>lim(S.mode)){S.modal={text:'No te quedan días de '+KL[S.mode]+' suficientes para una semana completa. Te quedan '+(lim(S.mode)-usedK(S.mode))+'. Puedes elegir días sueltos en la vista "Por días".',btns:[{t:'Vale',v:'x'}]};return render()}
     ds.forEach(x=>delete S.sel[x]);S.sel[w]={k:S.mode,n:7};S.dirty=true;
@@ -361,7 +361,7 @@ const onClick=async ev=>{
     const d=t.dataset.d,s0=cover(d);
     if(s0){
       const o=S.sel[s0];
-      if(locked(s0)){S.modal={text:'Esto ya está aprobado por Rodrigo. Si necesitas cambiarlo, habla con él.',btns:[{t:'Vale',v:'x'}]};return render()}
+      if(locked(s0)){S.modal={text:'Esto ya está aprobado. Si necesitas cambiarlo, habla con tu responsable.',btns:[{t:'Vale',v:'x'}]};return render()}
       if(o.n===7){delete S.sel[s0];for(let i=0;i<7;i++){const x=add(s0,i);if(x!==d&&!blockOf(x,1))S.sel[x]={k:o.k,n:1}}toast('La semana se ha dividido en días')}
       else delete S.sel[s0];
       S.dirty=true;return render()}
