@@ -209,7 +209,7 @@ function viewTeam(){
   if(!A)return h+'<div class="info">Cargando…</div>';
   const act=A.emps.filter(e=>e.active),sent=act.filter(e=>e.sent).length,pend=A.per.filter(p=>p.s==='p').length;
   h+='<div class="kpi"><div><b>'+act.length+'</b><span>personas</span></div><div><b>'+sent+'</b><span>han enviado</span></div><div><b>'+(act.length-sent)+'</b><span>faltan</span></div><div><b>'+pend+'</b><span>por revisar</span></div></div>';
-  h+='<div class="pbtns" style="margin:12px 0">'+(isAdm()?'<button class="btn" data-a="xl">⬇ Descargar Excel</button>':'')+''+(isAdm()?'<button class="btn sec" data-a="appall">✔ Aprobar pendientes</button>':'')+'</div>';
+  h+='<div class="pbtns" style="margin:12px 0"><button class="btn" data-a="xl">⬇ Descargar Excel'+(isAdm()?'':' de '+esc(S.me.dept))+'</button>'+(isAdm()?'<button class="btn sec" data-a="appall">✔ Aprobar pendientes</button>':'')+'</div>';
   const ds=['Todos',...new Set(A.emps.map(e=>e.dept))];
   h+='<div class="chips">'+ds.map(d=>'<button class="'+(S.adept===d?'on':'')+'" data-a="adept" data-v="'+esc(d)+'">'+esc(d)+'</button>').join('')+(isAdm()?'<button data-a="cfg">⚙ Ajustes</button>':'')+'</div>';
   A.emps.filter(e=>e.active&&(S.adept==='Todos'||e.dept===S.adept)).forEach(e=>{
@@ -424,7 +424,7 @@ function xlsx(){
     const hit=live.filter(p=>p.e===e.id&&ovl(p.wk,N(p),w,7));if(!hit.length)return '';
     return hit.map(p=>{let c=0;for(let i=0;i<7;i++){const d=add(w,i);if(d>=p.wk&&d<=add(p.wk,N(p)-1))c++}return (p.k==='v'?'V':'F')+(c<7?c:'')+(p.s==='ok'?'':'?')}).join(' ')}) ]));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(cu),'Cuadrante');
-  XLSX.writeFile(wb,'Vacaciones_2027_F&B_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  XLSX.writeFile(wb,'Vacaciones_2027_'+(isAdm()?'F&B':S.me.dept)+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 const onClick=async ev=>{
   const t=ev.target.closest('[data-a]');if(!t)return;ev.preventDefault();const a=t.dataset.a,v=t.dataset.v;
